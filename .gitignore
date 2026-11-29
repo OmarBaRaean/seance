@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.hypothesis/
+*.egg-info/
+
+# Build outputs
+*.sarif
+out/
+seance-cache/
+
+# Board (Next.js)
+board/node_modules/
+board/.next/
+board/.vercel/
+
+# Env / secrets
+.env
+.env.*
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+
+# NOTE: .kiro/ is REQUIRED for judging. Never add it here.

@@ -1,0 +1,89 @@
+# .github/workflows/ci.yml — Séance CI/CD
+# Engine tests run inside the same Docker image you deploy, so the cobc
+# version in CI is the cobc version in production.
+#
+# Steps marked "ENABLE ON DAY N" are commented out until that piece exists,
+# so CI stays green from day 1.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write   # for SARIF upload (day 9)
+
+jobs:
+  engine:
+    name: Engine + ghost check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build engine image (GnuCOBOL + Python)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: seance-engine:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test — hello.cbl runs in the image
+        run: docker run --rm seance-engine:ci
+
+      - name: Unit + property tests (PIC parser, strategies, ghost runner)
+        run: docker run --rm -e HYPOTHESIS_PROFILE=ci seance-engine:ci pytest -q
+
+      # ENABLE ON DAY 4 (diff_tester.py exists):
+      # - name: Ghost check — every program must agree with its COBOL original
+      #   run: docker run --rm -e HYPOTHESIS_PROFILE=ci -v "$PWD/out:/out" seance-engine:ci python -m engine.diff_tester --all --examples 1000 --sarif /out/ghost.sarif
+
+      # ENABLE ON DAY 9 (SARIF output):
+      # - name: Upload ghost mismatches as PR annotations
+      #   if: always()
+      #   uses: github/codeql-action/upload-sarif@v3
+      #   with:
+      #     sarif_file: out/ghost.sarif
+
+  # ENABLE ON DAY 10 (board/ has a Next.js app + package-lock.json):
+  # board:
+  #   name: Board (Next.js)
+  #   runs-on: ubuntu-latest
+  #   defaults:
+  #     run:
+  #       working-directory: board
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: actions/setup-node@v4
+  #       with:
+  #         node-version: 22
+  #         cache: npm
+  #         cache-dependency-path: board/package-lock.json
+  #     - run: npm ci
+  #     - run: npm run lint
+  #     - run: npx tsc --noEmit
+  #     - run: npm run build
+
+  deploy-engine:
+    name: Deploy engine
+    needs: [engine]          # add "board" here on day 10
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+    steps:
+      # Render: turn OFF auto-deploy in the dashboard, copy the service's
+      # Deploy Hook URL into a repo secret named RENDER_DEPLOY_HOOK.
+      # (Fly.io alternative: superfly/flyctl-actions + `flyctl deploy --remote-only`.)
+      - name: Trigger Render deploy
+        if: env.RENDER_DEPLOY_HOOK != ''
+        run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK"
+
+# The board deploys through Vercel's GitHub integration: preview URLs on
+# every PR, production on main. No job needed here.

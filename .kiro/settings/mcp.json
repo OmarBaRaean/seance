@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "seance-mcp": {
+      "command": "python",
+      "args": ["-m", "mcp_server"],
+      "env": {},
+      "disabled": true,
+      "autoApprove": []
+    }
+  }
+}

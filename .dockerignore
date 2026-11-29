@@ -1,0 +1,7 @@
+.git
+board/node_modules
+board/.next
+**/__pycache__
+.pytest_cache
+.hypothesis
+*.sarif
