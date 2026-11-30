@@ -73,6 +73,10 @@ def compile_cobol(source: str | Path) -> Path:
     source = Path(source)
     if not source.is_file():
         raise GhostError(f"No COBOL source at {source}")
+    if source.suffix.lower() not in [".cob",".clb"]:
+        raise GhostError(
+            f"{source.name} is not a COBOL source: expected one of {', '.join(sorted(COBOL_SUFFIXES))}"
+        )
     if shutil.which(COBC) is None:
         raise GhostError("cobc not found: install GnuCOBOL or run inside the Docker image")
 
