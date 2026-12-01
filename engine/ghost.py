@@ -27,6 +27,7 @@ except ImportError:  # pragma: no cover
     resource = None  # type: ignore[assignment]
 
 COBC = os.environ.get("SEANCE_COBC", "cobc")
+COBOL_SUFFIXES = (".cbl", ".cob")  # file extensions accepted as COBOL source
 CACHE_DIR = Path(os.environ.get("SEANCE_CACHE", Path(tempfile.gettempdir()) / "seance-cache"))
 
 DEFAULT_TIMEOUT_S = 5.0
@@ -69,11 +70,11 @@ def _limit_resources() -> None:  # runs in the child, before exec
 
 
 def compile_cobol(source: str | Path) -> Path:
-    """Compile a .cbl file to a native executable. Cached by source hash."""
+    """Compile a .cbl or .cob file to a native executable. Cached by source hash."""
     source = Path(source)
     if not source.is_file():
         raise GhostError(f"No COBOL source at {source}")
-    if source.suffix.lower() not in [".cob",".clb"]:
+    if source.suffix.lower() not in COBOL_SUFFIXES:
         raise GhostError(
             f"{source.name} is not a COBOL source: expected one of {', '.join(sorted(COBOL_SUFFIXES))}"
         )

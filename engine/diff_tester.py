@@ -23,7 +23,7 @@ from typing import Callable
 from hypothesis import HealthCheck, Phase, find, settings
 from hypothesis.errors import NoSuchExample
 
-from engine.ghost import GhostError, GhostTimeout, compile_cobol, run_binary
+from engine.ghost import COBOL_SUFFIXES, GhostError, GhostTimeout, compile_cobol, run_binary
 from engine.pic_parser import UnsupportedPic, parse_program
 from engine.strategies import decode_record, record_strategy
 
@@ -165,21 +165,32 @@ def interrogate(
 
 
 def discover() -> list[tuple[Path, Path]]:
-    """(cobol, python) pairs for every programs/<name>/<name>.cbl that has a .py next to it."""
+    """(cobol, python) pairs for every programs/<name>/<name>.cbl or .cob that has a .py next to it."""
+    sources = (p for p in PROGRAMS.glob("*/*") if p.is_file() and p.suffix.lower() in COBOL_SUFFIXES)
     pairs = []
-    for cbl in sorted(PROGRAMS.glob("*/*.cbl")):
+    for cbl in sorted(sources):
         py = cbl.with_suffix(".py")
         if py.exists():
             pairs.append((cbl, py))
     return pairs
 
 
+def find_cobol_source(program: str) -> Path:
+    """programs/<program>/<program>.cbl or .cob, whichever exists (.cbl preferred)."""
+    folder = PROGRAMS / program
+    for suffix in COBOL_SUFFIXES:
+        candidate = folder / f"{program}{suffix}"
+        if candidate.is_file():
+            return candidate
+    return folder / f"{program}{COBOL_SUFFIXES[0]}"  # missing; compile_cobol reports it
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Let the old code judge the new code.")
     target = parser.add_mutually_exclusive_group(required=True)
-    target.add_argument("--all", action="store_true", help="every programs/<name>/ with both .cbl and .py")
+    target.add_argument("--all", action="store_true", help="every programs/<name>/ with a .cbl/.cob and a .py")
     target.add_argument("--program", help="name of a folder under programs/")
-    target.add_argument("--cobol", help="path to a .cbl file (use with --python)")
+    target.add_argument("--cobol", help="path to a .cbl or .cob file (use with --python)")
     parser.add_argument("--python", help="path to the Python translation (with --cobol)")
     parser.add_argument("--examples", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=None, help="any value makes the run reproducible (derandomized)")
@@ -190,9 +201,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.all:
         pairs = discover()
         if not pairs:
-            print("No programs with both .cbl and .py yet — nothing to judge.")
+            print("No programs with both a .cbl/.cob and a .py yet — nothing to judge.")
     elif args.program:
-        cbl = PROGRAMS / args.program / f"{args.program}.cbl"
+        cbl = find_cobol_source(args.program)
         pairs = [(cbl, Path(args.python) if args.python else cbl.with_suffix(".py"))]
     else:
         if not args.python:
