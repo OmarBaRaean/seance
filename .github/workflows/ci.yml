@@ -41,8 +41,8 @@ jobs:
         run: docker run --rm -e HYPOTHESIS_PROFILE=ci seance-engine:ci pytest -q
 
       # ENABLE ON DAY 4 (diff_tester.py exists):
-      # - name: Ghost check — every program must agree with its COBOL original
-      #   run: docker run --rm -e HYPOTHESIS_PROFILE=ci -v "$PWD/out:/out" seance-engine:ci python -m engine.diff_tester --all --examples 1000 --sarif /out/ghost.sarif
+      - name: Ghost check — every program must agree with its COBOL original
+        run: docker run --rm -e HYPOTHESIS_PROFILE=ci -v "$PWD/out:/out" seance-engine:ci python -m engine.diff_tester --all --examples 1000 --sarif /out/ghost.sarif
 
       # ENABLE ON DAY 9 (SARIF output):
       # - name: Upload ghost mismatches as PR annotations
