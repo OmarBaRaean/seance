@@ -99,8 +99,13 @@ def interrogate(
     examples: int = 1000,
     on_progress: ProgressFn | None = None,
     seed: int | None = None,
+    translation: Callable[[str], str] | None = None,
 ) -> Verdict:
-    """Hold one séance: does the Python agree with the COBOL on `examples` inputs?"""
+    """Hold one séance: does the Python agree with the COBOL on `examples` inputs?
+
+    `translation` lets a caller pass a ready-made run(record) callable (for
+    example a sandboxed upload); otherwise `python_file` is imported.
+    """
     cobol_file, python_file = Path(cobol_file), Path(python_file)
     name = cobol_file.stem
     start = time.monotonic()
@@ -118,7 +123,7 @@ def interrogate(
     try:
         fields = parse_program(cobol_file)
         binary = compile_cobol(cobol_file)
-        run = load_translation(python_file)
+        run = translation if translation is not None else load_translation(python_file)
     except (UnsupportedPic, GhostError, OSError, SyntaxError) as exc:
         return verdict(resurrected=False, inputs_tried=0, error=str(exc))
 

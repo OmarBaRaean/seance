@@ -29,11 +29,49 @@ error.
 
 ```bash
 docker build -t seance-engine .
-docker run --rm seance-engine              # prints: THE SPIRITS ARE LISTENING
-docker run --rm seance-engine pytest -q    # ghost runner + payroll tests
+docker run --rm seance-engine python -m engine.ghost programs/hello/hello.cbl   # THE SPIRITS ARE LISTENING
+docker run --rm seance-engine pytest -q    # engine, API and sandbox tests
 docker run --rm seance-engine python -m engine.ghost programs/payroll/payroll.cbl EMP0010001005
 # -> EMP001 00010.05 00001.01 00009.04
+docker run --rm seance-engine python -m engine.diff_tester --cobol programs/payroll/payroll.cbl \
+    --python programs/planted/p2_bankers.py --examples 1000
+# -> 👻 payroll: REJECTED ... shrunk to gross 0.05: COBOL tax 0.01, Python 0.00
 ```
+
+### Engine API
+
+The image's default command starts the API on `$PORT` (default 8000):
+
+```bash
+docker run --rm -p 8000:8000 -e SEANCE_TOKEN=change-me seance-engine
+curl localhost:8000/health
+curl -N "localhost:8000/api/diff/stream?program=payroll&translation=programs/planted/p2_bankers.py&examples=1000"
+```
+
+| Endpoint | What |
+|---|---|
+| `GET /api/programs` | programs, their input record layout, known translations |
+| `POST /api/pic` | explain a PIC clause |
+| `POST /api/cobol/run` | run the original COBOL on one record |
+| `POST /api/python/run` | run a translation on one record (sandboxed) |
+| `POST /api/diff` | hold a séance, return the verdict |
+| `GET /api/diff/stream` | the same, as Server-Sent Events with live progress (used by the board) |
+| `/mcp` | `seance-mcp` over streamable HTTP |
+
+Repo programs and translations are open. Uploaded source (`cobol` or `python`
+fields) and `/mcp` need `Authorization: Bearer $SEANCE_TOKEN`; without the
+variable set they are switched off. Every Python translation runs in a separate
+process with a timeout and CPU, memory and file-size limits
+(`engine/py_sandbox.py`), and the container runs as a non-root user.
+
+### seance-mcp in Kiro
+
+`seance-mcp` exposes `list_programs`, `parse_pic`, `run_cobol`, `run_python` and
+`run_diff`. It runs inside the deployed engine, so Kiro can check a draft
+translation against the real COBOL from a machine with no Python, Docker or
+GnuCOBOL. `.kiro/settings/mcp.json` points at the hosted `/mcp` endpoint and
+reads the token from the `SEANCE_TOKEN` environment variable. With GnuCOBOL
+installed locally, `python -m mcp_server` serves the same tools over stdio.
 
 Without Docker (Linux / WSL with GnuCOBOL installed):
 
@@ -49,8 +87,9 @@ pytest -q
 | `.kiro/steering/` | COBOL semantics, translation style, project rules |
 | `.kiro/specs/` | engine spec + reverse-engineered spec per program |
 | `.kiro/hooks/` | ghost check on save |
-| `.kiro/settings/mcp.json` | `seance-mcp` server config |
-| `engine/` | PIC parser, strategies, ghost runner, diff tester, API |
+| `.kiro/agents/the-medium.md` | The Medium: Kiro agent that translates and loops on `run_diff` |
+| `.kiro/settings/mcp.json` | `seance-mcp` server config (remote) |
+| `engine/` | PIC parser, strategies, ghost runner, diff tester, Python sandbox, API |
 | `mcp_server/` | `seance-mcp` |
 | `board/` | Ouija-board web UI (Next.js) |
 | `programs/` | sample COBOL programs and their resurrected Python |

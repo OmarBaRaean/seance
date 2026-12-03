@@ -36,7 +36,13 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Smoke test — hello.cbl runs in the image
-        run: docker run --rm seance-engine:ci
+        run: docker run --rm seance-engine:ci python -m engine.ghost programs/hello/hello.cbl
+
+      - name: Smoke test — the API starts and answers /health
+        run: |
+          docker run -d --name seance-api -p 8000:8000 seance-engine:ci
+          for i in $(seq 1 30); do curl -fsS localhost:8000/health && exit 0; sleep 1; done
+          docker logs seance-api; exit 1
 
       - name: Unit + property tests (PIC parser, strategies, ghost runner)
         run: docker run --rm -e HYPOTHESIS_PROFILE=ci seance-engine:ci pytest -q

@@ -1,5 +1,5 @@
 ---
-inclusion: manual
+inclusion: always
 ---
 
 # Séance: project context
@@ -28,4 +28,7 @@ translation correct by running the original COBOL (compiled with GnuCOBOL) as a
 - Supported PIC shapes only: `9(n)`, `S9(n)`, `9(n)V9(m)`, `S9(n)V9(m)`, `X(n)`.
   Anything else raises a clear "the spirits are silent" error.
 - Tests run inside the Docker image (`docker run seance-engine pytest -q`).
+- This development machine has no Docker, Python or `cobc`. Do not try to run
+  tests locally. Verify by pushing to `main` and reading the CI `engine` job, or
+  by calling the `seance-mcp` tools (`run_diff`), which run on the deployed engine.
 - `.kiro/` stays at the repo root and is never gitignored.

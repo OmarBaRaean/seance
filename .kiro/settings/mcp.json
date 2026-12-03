@@ -1,11 +1,12 @@
 {
   "mcpServers": {
     "seance-mcp": {
-      "command": "python",
-      "args": ["-m", "mcp_server"],
-      "env": {},
+      "url": "https://seance-engine.onrender.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${SEANCE_TOKEN}"
+      },
       "disabled": true,
-      "autoApprove": []
+      "autoApprove": ["list_programs", "parse_pic", "run_cobol", "run_python", "run_diff"]
     }
   }
 }

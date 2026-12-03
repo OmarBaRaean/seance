@@ -20,6 +20,7 @@ USER seance
 ENV PYTHONUNBUFFERED=1 \
     SEANCE_CACHE=/tmp/seance-cache
 
-# Default: smoke test. The API command gets added on day 9:
-#   uvicorn engine.api:app --host 0.0.0.0 --port 8000
-CMD ["python", "-m", "engine.ghost", "programs/hello/hello.cbl"]
+# Default: the engine API (board + seance-mcp at /mcp). Render sets $PORT.
+# Smoke test instead: docker run --rm seance-engine python -m engine.ghost programs/hello/hello.cbl
+EXPOSE 8000
+CMD ["sh", "-c", "exec uvicorn engine.api:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]

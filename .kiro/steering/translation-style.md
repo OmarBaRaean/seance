@@ -1,5 +1,5 @@
 ---
-inclusion: manual
+inclusion: fileMatch
 fileMatchPattern: "programs/**/*.py"
 ---
 
