@@ -1,7 +1,5 @@
       *> ============================================================
       *> PAYROLL: gross pay -> banded tax -> net pay.
-      *> The hero demo. Tax uses ROUNDED, which in COBOL means
-      *> round half AWAY from zero (not banker's rounding).
       *>
       *> Input  (one line, 13 chars, fixed width):
       *>   cols 1-6   EMP-ID   PIC X(6)
@@ -9,7 +7,7 @@
       *>   e.g. "EMP0010001005" -> EMP001, gross 10.05
       *>
       *> Output (one line):
-      *>   EMP-ID GROSS TAX NET   e.g. "EMP001 00010.05 00001.01 00009.04"
+      *>   EMP-ID GROSS TAX NET
       *>
       *> Tax bands:
       *>   first 1,000.00          10%
