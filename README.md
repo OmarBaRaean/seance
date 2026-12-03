@@ -40,7 +40,9 @@ docker run --rm seance-engine python -m engine.diff_tester --cobol programs/payr
 
 ### Engine API
 
-The image's default command starts the API on `$PORT` (default 8000):
+The image's default command starts the API on `$PORT` (default 8000). Open `/` for the
+Ouija board: pick a program and a translation (the repo's own, or a planted bug) and
+watch the ghost judge it live.
 
 ```bash
 docker run --rm -p 8000:8000 -e SEANCE_TOKEN=change-me seance-engine
@@ -91,7 +93,7 @@ pytest -q
 | `.kiro/settings/mcp.json` | `seance-mcp` server config (remote) |
 | `engine/` | PIC parser, strategies, ghost runner, diff tester, Python sandbox, API |
 | `mcp_server/` | `seance-mcp` |
-| `board/` | Ouija-board web UI (Next.js) |
+| `board/` | Ouija-board web UI: one static page, served by the engine at `/` |
 | `programs/` | sample COBOL programs and their resurrected Python |
 | `docs/eval-log.md` | one row per evaluation run |
 

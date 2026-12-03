@@ -24,6 +24,13 @@ def client():
 AUTH = {"Authorization": "Bearer test-token"}
 
 
+def test_board_is_served_at_the_root(client):
+    r = client.get("/")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/html")
+    assert "/api/diff/stream" in r.text
+
+
 def test_health(client):
     body = client.get("/health").json()
     assert body["status"] == "THE SPIRITS ARE LISTENING"
@@ -35,7 +42,9 @@ def test_programs_lists_payroll_with_its_layout_and_planted_bug(client):
     payroll = programs["payroll"]
     assert [f["name"] for f in payroll["record"]["fields"]] == ["IN-EMP-ID", "IN-GROSS"]
     assert payroll["record"]["record_width"] == 13
-    assert "programs/planted/p2_bankers.py" in payroll["translations"]
+    planted = {t["path"]: t for t in payroll["translations"]}
+    assert planted["programs/planted/p2_bankers.py"]["kind"] == "planted"
+    assert planted["programs/planted/p2_bankers.py"]["label"].startswith("Planted bug 2: ROUNDED")
 
 
 def test_pic(client):

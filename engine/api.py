@@ -1,5 +1,7 @@
 """Séance HTTP API: the engine behind the board and the seance-mcp server.
 
+    GET  /                         the Ouija board (board/index.html)
+
     uvicorn engine.api:app --host 0.0.0.0 --port 8000
 
 Open endpoints (repo programs and translations only):
@@ -31,10 +33,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from engine import service
+from engine.diff_tester import ROOT
 from engine.ghost import COBC
 from engine.service import BadRequest
 
@@ -134,6 +137,15 @@ def _cobc_version() -> str | None:
         return None
     out = subprocess.run([COBC, "--version"], capture_output=True, text=True, timeout=10).stdout
     return out.splitlines()[0] if out else None
+
+
+BOARD = ROOT / "board" / "index.html"
+
+
+@app.get("/", include_in_schema=False)
+def board() -> FileResponse:
+    """The Ouija board UI (a single static page that calls this API)."""
+    return FileResponse(BOARD, media_type="text/html")
 
 
 @app.get("/health")

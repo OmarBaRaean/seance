@@ -62,16 +62,27 @@ def translation_path(rel: str) -> Path:
     return path
 
 
-def translations_for(program: str) -> list[str]:
-    """The program's own translation plus any planted bug that names its .cbl."""
+_TRAP = re.compile(r"PLANTED BUG #(\d+) \(trap: ([^)]*)\)")
+
+
+def translations_for(program: str) -> list[dict]:
+    """The program's own translation plus any planted bug whose docstring names its .cbl.
+
+    Each entry: {"path": repo path, "kind": "translation" | "planted", "label": short text}.
+    """
     cbl = cobol_path(program)
     found = []
     own = cbl.with_suffix(".py")
     if own.is_file():
-        found.append(own.relative_to(ROOT).as_posix())
+        found.append({"path": own.relative_to(ROOT).as_posix(), "kind": "translation",
+                      "label": f"{own.name}, the translation"})
     for planted in sorted((PROGRAMS / "planted").glob("*.py")):
-        if f"{program}.cbl" in planted.read_text(encoding="utf-8", errors="replace")[:2000]:
-            found.append(planted.relative_to(ROOT).as_posix())
+        head = planted.read_text(encoding="utf-8", errors="replace")[:2000]
+        if f"{program}.cbl" not in head:
+            continue
+        m = _TRAP.search(head)
+        label = f"Planted bug {m.group(1)}: {m.group(2)}" if m else f"Planted bug: {planted.stem}"
+        found.append({"path": planted.relative_to(ROOT).as_posix(), "kind": "planted", "label": label})
     return found
 
 

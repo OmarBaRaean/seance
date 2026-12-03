@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Séance — let the old code judge the new</title>
+<meta name="description" content="The original COBOL program judges its Python translation on thousands of generated inputs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700&family=IM+Fell+English:ital@0;1&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --walnut: #2b1b12;
+    --walnut-deep: #1f130c;
+    --maple: #cfa968;
+    --maple-dark: #b48c4c;
+    --ink: #2a170d;
+    --brass: #a8843a;
+    --spirit: #8fe0d0;
+    --oxblood: #8c1d18;
+    --bone: #eadcbc;
+    --fell: "IM Fell English", Georgia, serif;
+    --deco: "Cinzel Decorative", "Times New Roman", serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--walnut-deep); }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--bone);
+    font-family: var(--fell);
+    font-size: 1.125rem;
+    line-height: 1.55;
+    background:
+      radial-gradient(ellipse at 50% 0%, #3a2518 0%, transparent 60%),
+      var(--walnut-deep);
+  }
+  main { max-width: 1040px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  h1 { font-family: var(--deco); font-weight: 700; font-size: 2rem; margin: 0; letter-spacing: 0.04em; color: var(--maple); }
+  header p { margin: 0; font-style: italic; color: #c9b48f; max-width: 34rem; }
+
+  /* --- the board ------------------------------------------------------- */
+  .board-wrap { margin: 1.25rem 0 0.5rem; }
+  svg.board { display: block; width: 100%; height: auto; max-width: max(520px, calc((100vh - 190px) * 1.47)); margin: 0 auto; }
+  .board .face { fill: url(#maple); stroke: var(--brass); stroke-width: 3; }
+  .board .inner { fill: none; stroke: var(--ink); stroke-width: 1.2; opacity: 0.55; }
+  .board .glyph { font-family: var(--deco); fill: var(--ink); text-anchor: middle; dominant-baseline: central; }
+  .board .letter { font-size: 44px; font-weight: 700; }
+  .board .digit { font-size: 40px; font-weight: 700; }
+  .board .word { font-size: 34px; font-weight: 700; letter-spacing: 0.08em; }
+  .board .title { font-size: 26px; letter-spacing: 0.3em; opacity: 0.8; }
+  .board .lit { fill: var(--oxblood); }
+  .board .word.lit { fill: var(--oxblood); filter: url(#glow); }
+  .board .yes.lit { fill: #155a50; }
+
+  #planchette { transition: transform 0.55s cubic-bezier(.45,.05,.3,1); }
+  #planchette .wood { fill: #5a3a22; stroke: var(--brass); stroke-width: 3; }
+  #planchette .lens { fill: rgba(143,224,208,0.12); stroke: var(--brass); stroke-width: 4; }
+  #planchette .pin { fill: var(--brass); }
+  #planchette { filter: drop-shadow(0 6px 6px rgba(0,0,0,0.35)); }
+  #planchette.wandering { transition-duration: 0.9s; }
+
+  .counter {
+    text-align: center;
+    font-size: 1.6rem;
+    min-height: 2.5rem;
+    margin: 0.25rem 0 0;
+    font-variant-numeric: oldstyle-nums;
+  }
+  .spelled { text-align: center; font-family: var(--deco); letter-spacing: 0.35em; color: var(--maple); min-height: 1.6rem; margin: 0; }
+
+  /* --- controls and verdict ------------------------------------------ */
+  .table { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: 2.5rem; margin-top: 2rem; align-items: start; }
+  @media (max-width: 760px) { .table { grid-template-columns: 1fr; gap: 1.5rem; } }
+
+  form { display: grid; gap: 1rem; min-width: 0; }
+  .verdict { min-width: 0; }
+  label { display: grid; gap: 0.3rem; font-size: 1rem; color: #d8c49c; }
+  select {
+    width: 100%; min-width: 0;
+    font: inherit; font-size: 1.05rem;
+    color: var(--bone); background: #3a2619;
+    border: 1px solid var(--brass); border-radius: 4px; padding: 0.5rem 0.6rem;
+  }
+  .hint { font-size: 0.95rem; font-style: italic; color: #b9a37d; margin: 0; }
+  button {
+    font-family: var(--deco); font-weight: 700; font-size: 1.1rem; letter-spacing: 0.06em;
+    color: var(--walnut-deep); background: var(--maple);
+    border: 2px solid var(--brass); border-radius: 999px; padding: 0.7rem 1.2rem; cursor: pointer;
+  }
+  button:hover { background: #dcb877; }
+  button:disabled { opacity: 0.5; cursor: progress; }
+  :focus-visible { outline: 3px solid var(--spirit); outline-offset: 3px; }
+
+  .verdict h2 { font-family: var(--deco); font-size: 1.5rem; margin: 0 0 0.5rem; }
+  .verdict h2.ok { color: var(--spirit); }
+  .verdict h2.bad { color: #e0675f; }
+  .verdict p { margin: 0 0 1rem; max-width: 38rem; }
+  .verdict .muted { color: #b9a37d; font-style: italic; }
+  dl.fields { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem; margin: 0 0 1.25rem; }
+  dl.fields dt { color: #c9b48f; }
+  dl.fields dd { margin: 0; font-family: var(--mono); font-size: 0.95rem; }
+  .outputs { display: grid; gap: 0.6rem; }
+  .out { border-left: 3px solid var(--brass); padding: 0.3rem 0 0.3rem 0.8rem; }
+  .out .who { font-size: 0.95rem; color: #c9b48f; }
+  .out pre {
+    margin: 0.15rem 0 0; font-family: var(--mono); font-size: 0.95rem;
+    white-space: pre; overflow-x: auto; color: var(--bone);
+  }
+  .out mark { background: none; color: #ff8f86; text-decoration: underline wavy #e0675f; text-underline-offset: 4px; }
+  .out.python { border-left-color: var(--oxblood); }
+
+  footer { margin-top: 3rem; font-size: 0.95rem; color: #a8916b; }
+  footer a { color: var(--maple); }
+
+  @media (prefers-reduced-motion: reduce) {
+    #planchette, #planchette.wandering { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Séance</h1>
+    <p>The original COBOL program judges its Python translation. Pick a program and a translation, and the ghost checks them against each other on generated inputs.</p>
+  </header>
+
+  <div class="board-wrap">
+    <svg class="board" viewBox="0 0 1000 680" role="img" aria-labelledby="board-title">
+      <title id="board-title">Ouija board. The planchette moves to YES when the translation agrees with the COBOL, and spells the counterexample before moving to NO when it does not.</title>
+      <defs>
+        <filter id="glow" x="-30%" y="-60%" width="160%" height="220%">
+          <feGaussianBlur stdDeviation="6" result="b"/>
+          <feFlood flood-color="#f4ffe9" flood-opacity="0.85"/>
+          <feComposite in2="b" operator="in"/>
+          <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <radialGradient id="maple" cx="50%" cy="45%" r="70%">
+          <stop offset="0%" stop-color="#d9b676"/>
+          <stop offset="70%" stop-color="#c49a58"/>
+          <stop offset="100%" stop-color="#9c7438"/>
+        </radialGradient>
+      </defs>
+      <rect class="face" x="10" y="10" width="980" height="660" rx="70"/>
+      <rect class="inner" x="34" y="34" width="932" height="612" rx="52"/>
+      <g id="glyphs"></g>
+      <g id="planchette" style="transform: translate(500px, 380px)">
+        <g transform="scale(0.8)">
+          <path class="wood" fill-rule="evenodd" d="M0,-48 C52,-48 78,4 70,50 C62,92 26,122 0,140 C-26,122 -62,92 -70,50 C-78,4 -52,-48 0,-48 Z M28,0 A28,28 0 1,0 -28,0 A28,28 0 1,0 28,0 Z"/>
+          <circle class="lens" r="28"/>
+          <circle class="pin" cx="-34" cy="92" r="5"/><circle class="pin" cx="34" cy="92" r="5"/><circle class="pin" cx="0" cy="122" r="5"/>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <p class="counter" id="counter" aria-live="polite">Waking the engine…</p>
+  <p class="spelled" id="spelled" aria-live="polite"></p>
+
+  <section class="table">
+    <form id="ask">
+      <label>Program
+        <select id="program" required></select>
+      </label>
+      <label>Translation
+        <select id="translation" required></select>
+      </label>
+      <p class="hint" id="translation-hint"></p>
+      <label>Inputs to try
+        <select id="examples">
+          <option value="200">200</option>
+          <option value="1000" selected>1,000</option>
+        </select>
+      </label>
+      <button type="submit" id="go">Hold the séance</button>
+    </form>
+
+    <div class="verdict" id="verdict" aria-live="polite">
+      <h2>How it works</h2>
+      <p>Inputs are generated from the COBOL program's own field definitions, leaning toward zeros, maximum values and half-cent amounts. Each input goes to the real COBOL (compiled with GnuCOBOL) and to the Python. If any output differs by even one character, the ghost shrinks the input to the simplest one that still disagrees.</p>
+      <p class="muted">The planted bugs are deliberately broken translations, one per COBOL trap. The ghost should reject every one.</p>
+    </div>
+  </section>
+
+  <footer>
+    Built for Kiroween 2026. Source, specs and the planted bugs' answer key are in the repository.
+  </footer>
+</main>
+
+<script>
+(() => {
+  const API = new URLSearchParams(location.search).get("api") || "";
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const $ = (id) => document.getElementById(id);
+  const svgNS = "http://www.w3.org/2000/svg";
+
+  // ---- draw the board -----------------------------------------------------
+  const spots = {};       // character -> [x, y]
+  const glyphEls = {};    // character -> <text>
+  const glyphs = $("glyphs");
+
+  function glyph(ch, x, y, cls, rotate = 0) {
+    const t = document.createElementNS(svgNS, "text");
+    t.setAttribute("x", x); t.setAttribute("y", y);
+    t.setAttribute("class", "glyph " + cls);
+    if (rotate) t.setAttribute("transform", `rotate(${rotate} ${x} ${y})`);
+    t.textContent = ch;
+    glyphs.appendChild(t);
+    return t;
+  }
+  function arc(chars, r, a0, a1) {
+    const cx = 500, cy = 690;
+    [...chars].forEach((ch, i) => {
+      const deg = a0 + (a1 - a0) * (i / (chars.length - 1));
+      const rad = deg * Math.PI / 180;
+      const x = cx + r * Math.cos(rad), y = cy + r * Math.sin(rad);
+      glyphEls[ch] = glyph(ch, x.toFixed(1), y.toFixed(1), "letter", deg + 90);
+      spots[ch] = [x, y];
+    });
+  }
+  arc("ABCDEFGHIJKLM", 500, 207, 333);
+  arc("NOPQRSTUVWXYZ", 392, 204, 336);
+  "1234567890".split("").forEach((d, i) => {
+    const x = 245 + i * 57, y = 572;
+    glyphEls[d] = glyph(d, x, y, "digit");
+    spots[d] = [x, y];
+  });
+  glyphEls.YES = glyph("YES", 150, 95, "word yes");  spots.YES = [150, 95];
+  glyphEls.NO  = glyph("NO", 850, 95, "word no");    spots.NO  = [850, 95];
+  glyph("GOOD BYE", 500, 628, "word");                spots.BYE = [500, 628];
+  glyph("SÉANCE", 500, 92, "title");
+  const REST = [500, 380];
+
+  // ---- planchette -------------------------------------------------------
+  const planchette = $("planchette");
+  let wanderTimer = null;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  function moveTo([x, y]) { planchette.style.transform = `translate(${x}px, ${y}px)`; }
+  function unlightAll() { Object.values(glyphEls).forEach((g) => g.classList.remove("lit")); }
+  function wander(on) {
+    clearInterval(wanderTimer);
+    planchette.classList.toggle("wandering", on);
+    if (!on || reduceMotion) return;
+    const keys = Object.keys(spots).filter((k) => k.length === 1);
+    wanderTimer = setInterval(() => moveTo(spots[keys[Math.floor(Math.random() * keys.length)]]), 950);
+  }
+  async function spell(text) {
+    const out = $("spelled");
+    out.textContent = "";
+    for (const ch of text) {
+      out.textContent += ch;
+      if (!spots[ch]) continue;
+      if (reduceMotion) continue;
+      unlightAll();
+      moveTo(spots[ch]);
+      glyphEls[ch].classList.add("lit");
+      await sleep(620);
+    }
+    unlightAll();
+  }
+  async function settle(word) {
+    unlightAll();
+    const [x, y] = spots[word];
+    moveTo([x, y + 70]);  // rest just below the word so it stays readable
+    if (!reduceMotion) await sleep(600);
+    glyphEls[word].classList.add("lit");
+  }
+
+  // ---- data -------------------------------------------------------------
+  let programs = [];
+  const fmt = (n) => n.toLocaleString("en-US");
+
+  async function loadPrograms() {
+    const slow = setTimeout(() => {
+      $("counter").textContent = "Waking the engine. Free hosting sleeps when idle; this takes up to a minute.";
+    }, 2500);
+    try {
+      const r = await fetch(API + "/api/programs");
+      if (!r.ok) throw new Error(`the engine answered ${r.status}`);
+      programs = (await r.json()).filter((p) => p.record && p.record.fields && p.translations.length);
+    } catch (e) {
+      $("counter").textContent = `The engine did not answer (${e.message}). Reload the page to try again.`;
+      return;
+    } finally {
+      clearTimeout(slow);
+    }
+    const sel = $("program");
+    sel.innerHTML = "";
+    programs.sort((a, b) => (a.name === "payroll" ? -1 : b.name === "payroll" ? 1 : a.name.localeCompare(b.name)));
+    programs.forEach((p) => sel.add(new Option(p.name.replace(/_/g, " "), p.name)));
+    fillTranslations();
+    $("counter").textContent = "The spirits are listening.";
+  }
+
+  function fillTranslations() {
+    const p = programs.find((x) => x.name === $("program").value);
+    const sel = $("translation");
+    sel.innerHTML = "";
+    if (!p) return;
+    p.translations.forEach((t) => sel.add(new Option(t.label, t.path)));
+    describeTranslation();
+  }
+  function describeTranslation() {
+    const p = programs.find((x) => x.name === $("program").value);
+    const t = p && p.translations.find((x) => x.path === $("translation").value);
+    $("translation-hint").textContent = !t ? "" :
+      t.kind === "planted" ? "A deliberately broken translation. Expect the ghost to reject it."
+                           : "The translation in the repository, written in Kiro.";
+  }
+  $("program").addEventListener("change", fillTranslations);
+  $("translation").addEventListener("change", describeTranslation);
+
+  // ---- verdict ----------------------------------------------------------
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+  function marked(line, other) {
+    let html = "";
+    for (let i = 0; i < Math.max(line.length, other.length); i++) {
+      const ch = line[i] ?? "";
+      if (ch === "") continue;
+      html += ch === other[i] ? esc(ch) : `<mark>${esc(ch)}</mark>`;
+    }
+    return html;
+  }
+  function showVerdict(v) {
+    const box = $("verdict");
+    if (v.resurrected) {
+      box.innerHTML = `
+        <h2 class="ok">Resurrected</h2>
+        <p>All ${fmt(v.inputs_tried)} inputs gave the same output, byte for byte, from the COBOL and from <code>${esc(v.python_file)}</code>.</p>
+        <p class="muted">Took ${v.duration_s.toFixed(1)} seconds.</p>`;
+      return;
+    }
+    const fields = Object.entries(v.counterexample_fields || {})
+      .map(([k, val]) => `<dt>${esc(k)}</dt><dd>${esc(JSON.stringify(val))}</dd>`).join("");
+    const c = v.cobol_output ?? "", py = v.python_output ?? "";
+    box.innerHTML = `
+      <h2 class="bad">Rejected</h2>
+      <p>The translation disagreed with the COBOL after ${fmt(v.inputs_tried)} ${v.inputs_tried === 1 ? "input" : "inputs"}. This is the simplest input that still shows the difference:</p>
+      <dl class="fields">${fields}</dl>
+      <div class="outputs">
+        <div class="out"><div class="who">The COBOL printed</div><pre>${marked(c, py)}</pre></div>
+        <div class="out python"><div class="who">The Python returned</div><pre>${marked(py, c)}</pre></div>
+      </div>`;
+  }
+  function showError(msg) {
+    $("verdict").innerHTML = `<h2 class="bad">The séance was interrupted</h2><p>${esc(msg)}</p>`;
+  }
+
+  // ---- the séance -------------------------------------------------------
+  $("ask").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const program = $("program").value, translation = $("translation").value, examples = $("examples").value;
+    if (!program || !translation) return;
+    const go = $("go");
+    go.disabled = true;
+    unlightAll();
+    $("spelled").textContent = "";
+    $("counter").textContent = "Summoning the ghost…";
+    $("verdict").innerHTML = `<h2>Listening</h2><p class="muted">Each input runs through the COBOL and the Python.</p>`;
+    wander(true);
+
+    const qs = new URLSearchParams({ program, translation, examples });
+    const es = new EventSource(`${API}/api/diff/stream?${qs}`);
+    let done = false;
+    const finish = () => { done = true; es.close(); wander(false); go.disabled = false; };
+
+    es.addEventListener("start", (ev) => {
+      const d = JSON.parse(ev.data);
+      $("counter").textContent = `0 of ${fmt(d.planned)} inputs agree`;
+    });
+    es.addEventListener("progress", (ev) => {
+      const d = JSON.parse(ev.data);
+      $("counter").textContent = `${fmt(d.tried)} of ${fmt(d.planned)} inputs agree`;
+    });
+    es.addEventListener("verdict", async (ev) => {
+      const v = JSON.parse(ev.data);
+      finish();
+      if (v.error) { showError(v.error); moveTo(REST); return; }
+      if (v.resurrected) {
+        $("counter").textContent = `${fmt(v.inputs_tried)} of ${fmt(v.inputs_planned)} inputs agree`;
+        await settle("YES");
+      } else {
+        $("counter").textContent = `Input ${fmt(v.inputs_tried)} disagreed`;
+        const letters = (v.counterexample || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16);
+        await spell(letters);
+        await settle("NO");
+      }
+      showVerdict(v);
+    });
+    es.addEventListener("error", (ev) => {
+      if (done) return;
+      let msg = "The engine stopped answering. It may be busy with another séance; try again in a moment.";
+      if (ev.data) { try { msg = JSON.parse(ev.data).detail; } catch {} }
+      finish();
+      moveTo(REST);
+      $("counter").textContent = "The spirits went quiet.";
+      showError(msg);
+    });
+  });
+
+  loadPrograms();
+})();
+</script>
+</body>
+</html>
