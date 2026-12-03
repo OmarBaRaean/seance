@@ -13,6 +13,7 @@ Open endpoints (repo programs and translations only):
     POST /api/python/run           {"translation": "programs/planted/p2_bankers.py", "record": "..."}
     POST /api/diff                 {"program": "payroll", "translation": "...", "examples": 200}
     GET  /api/diff/stream?program=payroll&translation=...&examples=1000   (Server-Sent Events)
+    POST /api/diff/stream          same body as /api/diff; streams the same events (uploads need the token)
 
 Uploaded source (a "cobol" or "python" field instead of a repo name) and the MCP
 endpoint at /mcp need `Authorization: Bearer <SEANCE_TOKEN>`. Without
@@ -200,18 +201,15 @@ def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
-@app.get("/api/diff/stream")
-async def diff_stream(
-    program: str = Query(examples=["payroll"]),
-    translation: str | None = Query(None, examples=["programs/planted/p2_bankers.py"]),
-    examples: int = Query(1000, ge=1, le=service.MAX_EXAMPLES),
-    seed: int | None = None,
-):
-    """Live séance for the board: `progress` events, then one `verdict` (or `error`) event."""
-    # Validate before streaming so bad input is a plain 400, not a broken stream.
-    service.cobol_path(program)
-    if translation:
-        service.translation_path(translation)
+def _stream_diff(
+    program: str | None,
+    cobol: str | None,
+    translation: str | None,
+    python: str | None,
+    examples: int,
+    seed: int | None,
+) -> StreamingResponse:
+    """Run one séance in a worker thread and stream start/progress/verdict (or error) events."""
     if not _diff_slots.acquire(blocking=False):
         raise _busy()
 
@@ -223,7 +221,7 @@ async def diff_stream(
 
     def work() -> None:
         try:
-            verdict = service.run_diff(program, None, translation, None, examples, seed, on_progress=progress)
+            verdict = service.run_diff(program, cobol, translation, python, examples, seed, on_progress=progress)
             loop.call_soon_threadsafe(queue.put_nowait, ("verdict", verdict))
         except BadRequest as exc:
             loop.call_soon_threadsafe(queue.put_nowait, ("error", {"detail": str(exc)}))
@@ -234,8 +232,14 @@ async def diff_stream(
 
     threading.Thread(target=work, daemon=True).start()
 
+    start = {
+        "program": program or "<uploaded COBOL>",
+        "translation": translation or ("<uploaded Python>" if python else None),
+        "planned": examples,
+    }
+
     async def events():
-        yield _sse("start", {"program": program, "translation": translation, "planned": examples})
+        yield _sse("start", start)
         while True:
             event, data = await queue.get()
             yield _sse(event, data)
@@ -247,6 +251,46 @@ async def diff_stream(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@app.get("/api/diff/stream")
+async def diff_stream(
+    program: str = Query(examples=["payroll"]),
+    translation: str | None = Query(None, examples=["programs/planted/p2_bankers.py"]),
+    examples: int = Query(1000, ge=1, le=service.MAX_EXAMPLES),
+    seed: int | None = None,
+):
+    """Live séance for the board on repo programs: `progress` events, then one `verdict` (or `error`) event."""
+    # Validate before streaming so bad input is a plain 400, not a broken stream.
+    service.cobol_path(program)
+    if translation:
+        service.translation_path(translation)
+    return _stream_diff(program, None, translation, None, examples, seed)
+
+
+@app.post("/api/diff/stream")
+async def diff_stream_post(body: DiffIn, request: Request):
+    """Live séance for any pair, including uploaded COBOL and Python source (needs the token).
+
+    Same events as the GET stream. Used by the board's "your own pair" panel.
+    """
+    require_token_for_uploads(request, body.cobol, body.python)
+    # Validate before streaming so bad input is a plain 400, not a broken stream.
+    if bool(body.program) == bool(body.cobol):
+        raise BadRequest("give exactly one of program (a name) or cobol (source text)")
+    if body.program:
+        service.cobol_path(body.program)
+    if body.cobol and len(body.cobol.encode()) > service.MAX_COBOL_BYTES:
+        raise BadRequest(f"COBOL source is larger than {service.MAX_COBOL_BYTES} bytes")
+    if body.translation and body.python:
+        raise BadRequest("give exactly one of translation (a repo path) or python (source text)")
+    if not body.translation and not body.python and not body.program:
+        raise BadRequest("give translation (a repo path) or python (source text)")
+    if body.translation:
+        service.translation_path(body.translation)
+    if body.python and len(body.python.encode()) > service.MAX_PYTHON_BYTES:
+        raise BadRequest(f"Python source is larger than {service.MAX_PYTHON_BYTES} bytes")
+    return _stream_diff(body.program, body.cobol, body.translation, body.python, body.examples, body.seed)
 
 
 # The MCP streamable-HTTP app handles /mcp; FastAPI routes above take priority.

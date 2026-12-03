@@ -23,6 +23,7 @@ from engine.py_sandbox import PythonSandbox, SandboxError
 
 NAME = re.compile(r"^[a-z0-9_]{1,40}$")
 MAX_COBOL_BYTES = 100_000
+MAX_PYTHON_BYTES = 100_000
 MAX_RECORD_CHARS = 4_000
 MAX_EXAMPLES = 1_000
 
@@ -119,6 +120,8 @@ def python_source(translation: str | None, python: str | None) -> tuple[str, str
     if translation:
         path = translation_path(translation)
         return path.read_text(encoding="utf-8"), path.relative_to(ROOT).as_posix()
+    if len(python.encode()) > MAX_PYTHON_BYTES:
+        raise BadRequest(f"Python source is larger than {MAX_PYTHON_BYTES} bytes")
     return python, "<uploaded Python>"
 
 

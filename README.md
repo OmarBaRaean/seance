@@ -58,6 +58,7 @@ curl -N "localhost:8000/api/diff/stream?program=payroll&translation=programs/pla
 | `POST /api/python/run` | run a translation on one record (sandboxed) |
 | `POST /api/diff` | hold a séance, return the verdict |
 | `GET /api/diff/stream` | the same, as Server-Sent Events with live progress (used by the board) |
+| `POST /api/diff/stream` | the same events for any pair, including pasted COBOL and Python (`cobol`, `python` fields; needs `Authorization: Bearer $SEANCE_TOKEN`). The board's "Your own pair" panel uses it |
 | `/mcp` | `seance-mcp` over streamable HTTP |
 
 Repo programs and translations are open. Uploaded source (`cobol` or `python`

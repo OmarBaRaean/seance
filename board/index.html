@@ -79,12 +79,29 @@
   form { display: grid; gap: 1rem; min-width: 0; }
   .verdict { min-width: 0; }
   label { display: grid; gap: 0.3rem; font-size: 1rem; color: #d8c49c; }
-  select {
-    width: 100%; min-width: 0;
+  select, input[type=password], textarea {
+    width: 100%; min-width: 0; box-sizing: border-box;
     font: inherit; font-size: 1.05rem;
     color: var(--bone); background: #3a2619;
     border: 1px solid var(--brass); border-radius: 4px; padding: 0.5rem 0.6rem;
   }
+  textarea { font-family: var(--mono); font-size: 0.85rem; line-height: 1.35; min-height: 8rem; resize: vertical; white-space: pre; }
+  input[type=file] { font: inherit; font-size: 0.9rem; color: #c9b48f; max-width: 100%; }
+  input[type=file]::file-selector-button {
+    font: inherit; color: var(--bone); background: #3a2619; border: 1px solid var(--brass);
+    border-radius: 4px; padding: 0.25rem 0.6rem; margin-right: 0.6rem; cursor: pointer;
+  }
+  .modes { display: flex; border: 1px solid var(--brass); border-radius: 999px; overflow: hidden; }
+  .modes button {
+    flex: 1; font-size: 0.95rem; letter-spacing: 0.02em; border: 0; border-radius: 0;
+    padding: 0.5rem 0.6rem; background: transparent; color: #d8c49c;
+  }
+  .modes button[aria-pressed="true"] { background: var(--maple); color: var(--walnut-deep); }
+  .pane { display: grid; gap: 1rem; min-width: 0; }
+  .pane[hidden] { display: none; }
+  .src-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.4rem; }
+  .rules { font-size: 0.9rem; color: #b9a37d; margin: 0; padding-left: 1.1rem; }
+  .rules code, .verdict code { font-family: var(--mono); font-size: 0.88em; color: var(--bone); }
   .hint { font-size: 0.95rem; font-style: italic; color: #b9a37d; margin: 0; }
   button {
     font-family: var(--deco); font-weight: 700; font-size: 1.1rem; letter-spacing: 0.06em;
@@ -125,7 +142,7 @@
 <main>
   <header>
     <h1>Séance</h1>
-    <p>The original COBOL program judges its Python translation. Pick a program and a translation, and the ghost checks them against each other on generated inputs.</p>
+    <p>The original COBOL program judges its Python translation. Pick a built-in pair or bring your own COBOL and Python, and the ghost checks them against each other on generated inputs.</p>
   </header>
 
   <div class="board-wrap">
@@ -162,6 +179,12 @@
 
   <section class="table">
     <form id="ask">
+      <div class="modes" role="group" aria-label="What to judge">
+        <button type="button" id="mode-builtin" aria-pressed="true">Built-in</button>
+        <button type="button" id="mode-own" aria-pressed="false">Your own pair</button>
+      </div>
+
+      <div class="pane" id="pane-builtin">
       <label>Program
         <select id="program" required></select>
       </label>
@@ -169,6 +192,27 @@
         <select id="translation" required></select>
       </label>
       <p class="hint" id="translation-hint"></p>
+      </div>
+
+      <div class="pane" id="pane-own" hidden>
+        <div>
+          <div class="src-head"><label for="cobol-src">COBOL program</label><input type="file" id="cobol-file" accept=".cbl,.cob,.cpy,.txt" aria-label="Open a COBOL file"></div>
+          <textarea id="cobol-src" spellcheck="false" placeholder="Paste x.cbl here, or open the file"></textarea>
+        </div>
+        <div>
+          <div class="src-head"><label for="python-src">Python translation</label><input type="file" id="python-file" accept=".py,.txt" aria-label="Open a Python file"></div>
+          <textarea id="python-src" spellcheck="false" placeholder="Paste x.py here, or open the file"></textarea>
+        </div>
+        <ul class="rules">
+          <li>The COBOL reads one input record with <code>ACCEPT</code> and <code>DISPLAY</code>s its result, like the built-in programs.</li>
+          <li>The Python defines <code>run(record: str) -&gt; str</code> and returns exactly what the COBOL would print.</li>
+          <li>Signed input fields use <code>SIGN IS LEADING SEPARATE</code>.</li>
+        </ul>
+        <label>Access token
+          <input type="password" id="token" autocomplete="off" spellcheck="false" placeholder="Needed to run your own code">
+        </label>
+        <p class="hint" id="own-hint">Both programs run on the Séance server in a sandbox. Uploads need the access token.</p>
+      </div>
       <label>Inputs to try
         <select id="examples">
           <option value="200">200</option>
@@ -313,6 +357,58 @@
   $("program").addEventListener("change", fillTranslations);
   $("translation").addEventListener("change", describeTranslation);
 
+  // ---- your own pair -------------------------------------------------------
+  let mode = "builtin";
+  function setMode(m) {
+    mode = m;
+    $("mode-builtin").setAttribute("aria-pressed", String(m === "builtin"));
+    $("mode-own").setAttribute("aria-pressed", String(m === "own"));
+    $("pane-builtin").hidden = m !== "builtin";
+    $("pane-own").hidden = m !== "own";
+    $("program").required = $("translation").required = m === "builtin";
+  }
+  $("mode-builtin").addEventListener("click", () => setMode("builtin"));
+  $("mode-own").addEventListener("click", () => setMode("own"));
+  function loadFile(input, target) {
+    input.addEventListener("change", async () => {
+      const f = input.files && input.files[0];
+      if (!f) return;
+      if (f.size > 100000) { showError(`${f.name} is larger than 100 KB.`); input.value = ""; return; }
+      $(target).value = await f.text();
+    });
+  }
+  loadFile($("cobol-file"), "cobol-src");
+  loadFile($("python-file"), "python-src");
+  try { $("token").value = sessionStorage.getItem("seance-token") || ""; } catch {}
+
+  // Like EventSource, but over a POST (EventSource can only GET).
+  async function postStream(url, body, headers, on) {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+    if (!r.ok) {
+      let detail = `the engine answered ${r.status}`;
+      try { const j = await r.json(); detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch {}
+      if (r.status === 401) detail = "The access token was missing or wrong.";
+      throw new Error(detail);
+    }
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let cut;
+      while ((cut = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, cut); buf = buf.slice(cut + 2);
+        let event = "message", data = "";
+        for (const line of chunk.split("\n")) {
+          if (line.startsWith("event: ")) event = line.slice(7);
+          else if (line.startsWith("data: ")) data += line.slice(6);
+        }
+        if (on[event]) await on[event](JSON.parse(data || "{}"));
+      }
+    }
+  }
+
   // ---- verdict ----------------------------------------------------------
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
   function marked(line, other) {
@@ -350,10 +446,22 @@
   }
 
   // ---- the séance -------------------------------------------------------
-  $("ask").addEventListener("submit", (e) => {
+  $("ask").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const program = $("program").value, translation = $("translation").value, examples = $("examples").value;
-    if (!program || !translation) return;
+    const examples = Number($("examples").value);
+    let request;
+    if (mode === "builtin") {
+      const program = $("program").value, translation = $("translation").value;
+      if (!program || !translation) return;
+      request = { program, translation };
+    } else {
+      const cobol = $("cobol-src").value, python = $("python-src").value, token = $("token").value.trim();
+      if (!cobol.trim() || !python.trim()) { showError("Paste or open both the COBOL program and the Python translation."); return; }
+      if (!token) { showError("Running your own code needs the access token."); $("token").focus(); return; }
+      try { sessionStorage.setItem("seance-token", token); } catch {}
+      request = { cobol, python, token };
+    }
+
     const go = $("go");
     go.disabled = true;
     unlightAll();
@@ -362,44 +470,66 @@
     $("verdict").innerHTML = `<h2>Listening</h2><p class="muted">Each input runs through the COBOL and the Python.</p>`;
     wander(true);
 
-    const qs = new URLSearchParams({ program, translation, examples });
-    const es = new EventSource(`${API}/api/diff/stream?${qs}`);
     let done = false;
-    const finish = () => { done = true; es.close(); wander(false); go.disabled = false; };
-
-    es.addEventListener("start", (ev) => {
-      const d = JSON.parse(ev.data);
-      $("counter").textContent = `0 of ${fmt(d.planned)} inputs agree`;
-    });
-    es.addEventListener("progress", (ev) => {
-      const d = JSON.parse(ev.data);
-      $("counter").textContent = `${fmt(d.tried)} of ${fmt(d.planned)} inputs agree`;
-    });
-    es.addEventListener("verdict", async (ev) => {
-      const v = JSON.parse(ev.data);
-      finish();
-      if (v.error) { showError(v.error); moveTo(REST); return; }
-      if (v.resurrected) {
-        $("counter").textContent = `${fmt(v.inputs_tried)} of ${fmt(v.inputs_planned)} inputs agree`;
-        await settle("YES");
-      } else {
-        $("counter").textContent = `Input ${fmt(v.inputs_tried)} disagreed`;
-        const letters = (v.counterexample || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16);
-        await spell(letters);
-        await settle("NO");
-      }
-      showVerdict(v);
-    });
-    es.addEventListener("error", (ev) => {
+    const finish = () => { done = true; wander(false); go.disabled = false; };
+    const fail = (msg) => {
       if (done) return;
-      let msg = "The engine stopped answering. It may be busy with another séance; try again in a moment.";
-      if (ev.data) { try { msg = JSON.parse(ev.data).detail; } catch {} }
       finish();
       moveTo(REST);
       $("counter").textContent = "The spirits went quiet.";
       showError(msg);
-    });
+    };
+    const on = {
+      start: (d) => { $("counter").textContent = `0 of ${fmt(d.planned)} inputs agree`; },
+      progress: (d) => { $("counter").textContent = `${fmt(d.tried)} of ${fmt(d.planned)} inputs agree`; },
+      verdict: async (v) => {
+        finish();
+        if (v.error) { showError(v.error); moveTo(REST); $("counter").textContent = "The spirits went quiet."; return; }
+        if (v.resurrected) {
+          $("counter").textContent = `${fmt(v.inputs_tried)} of ${fmt(v.inputs_planned)} inputs agree`;
+          await settle("YES");
+        } else {
+          $("counter").textContent = `Input ${fmt(v.inputs_tried)} disagreed`;
+          const letters = (v.counterexample || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16);
+          await spell(letters);
+          await settle("NO");
+        }
+        showVerdict(v);
+      },
+      error: (d) => fail(d.detail || "The séance failed."),
+    };
+
+    if (mode === "builtin") {
+      const qs = new URLSearchParams({ program: request.program, translation: request.translation, examples });
+      const es = new EventSource(`${API}/api/diff/stream?${qs}`);
+      for (const name of ["start", "progress", "verdict"]) {
+        es.addEventListener(name, async (ev) => {
+          if (name === "verdict") es.close();
+          await on[name](JSON.parse(ev.data));
+        });
+      }
+      es.addEventListener("error", (ev) => {
+        es.close();
+        let msg = "The engine stopped answering. It may be busy with another séance; try again in a moment.";
+        if (ev.data) { try { msg = JSON.parse(ev.data).detail; } catch {} }
+        fail(msg);
+      });
+    } else {
+      try {
+        await postStream(`${API}/api/diff/stream`, { cobol: request.cobol, python: request.python, examples },
+                         { Authorization: `Bearer ${request.token}` }, on);
+        if (!done) fail("The engine stopped answering before giving a verdict.");
+      } catch (err) {
+        fail(err.message === "Failed to fetch"
+          ? "The engine stopped answering. It may be busy with another séance; try again in a moment."
+          : err.message);
+      }
+    }
   });
+
+  fetch(API + "/health").then((r) => r.json()).then((h) => {
+    if (!h.uploads) $("own-hint").textContent = "Uploads are switched off on this server (no access token is set).";
+  }).catch(() => {});
 
   loadPrograms();
 })();

@@ -136,6 +136,58 @@ def test_diff_stream_sends_progress_then_verdict(client):
     assert events[-1][1]["resurrected"] is False
 
 
+def _read_events(response) -> list[tuple[str, dict]]:
+    events, event = [], None
+    for line in response.iter_lines():
+        if line.startswith("event: "):
+            event = line.removeprefix("event: ")
+        elif line.startswith("data: "):
+            events.append((event, json.loads(line.removeprefix("data: "))))
+    return events
+
+
+PAYROLL_CBL = (Path(__file__).parent.parent / "programs" / "payroll" / "payroll.cbl").read_text(encoding="utf-8")
+PLANTED_P2 = (Path(__file__).parent.parent / "programs" / "planted" / "p2_bankers.py").read_text(encoding="utf-8")
+
+
+def test_post_stream_needs_the_token_for_uploads(client):
+    body = {"cobol": PAYROLL_CBL, "python": PAYROLL_OK, "examples": 5}
+    assert client.post("/api/diff/stream", json=body).status_code == 401
+    assert client.post("/api/diff/stream", json=body, headers={"Authorization": "Bearer nope"}).status_code == 401
+
+
+def test_post_stream_resurrects_an_uploaded_pair(client):
+    body = {"cobol": PAYROLL_CBL, "python": PAYROLL_OK, "examples": 200}
+    with client.stream("POST", "/api/diff/stream", json=body, headers=AUTH) as r:
+        assert r.status_code == 200
+        events = _read_events(r)
+    assert events[0] == ("start", {"program": "<uploaded COBOL>", "translation": "<uploaded Python>", "planned": 200})
+    verdict = events[-1]
+    assert verdict[0] == "verdict" and verdict[1]["resurrected"] is True, verdict
+    assert verdict[1]["cobol_file"] == "<uploaded COBOL>"
+
+
+def test_post_stream_rejects_an_uploaded_planted_bug(client):
+    body = {"cobol": PAYROLL_CBL, "python": PLANTED_P2, "examples": 300}
+    with client.stream("POST", "/api/diff/stream", json=body, headers=AUTH) as r:
+        events = _read_events(r)
+    assert events[-1][0] == "verdict" and events[-1][1]["resurrected"] is False
+
+
+def test_post_stream_bad_input_is_a_plain_400(client):
+    assert client.post("/api/diff/stream", json={"python": "x", "examples": 2}, headers=AUTH).status_code == 400
+    big = {"cobol": PAYROLL_CBL, "python": "#" * 200_000, "examples": 2}
+    assert client.post("/api/diff/stream", json=big, headers=AUTH).status_code == 400
+
+
+def test_post_stream_uncompilable_cobol_is_an_error_event(client):
+    body = {"cobol": "THIS IS NOT COBOL", "python": PAYROLL_OK, "examples": 2}
+    with client.stream("POST", "/api/diff/stream", json=body, headers=AUTH) as r:
+        events = _read_events(r)
+    last_event, data = events[-1]
+    assert last_event == "error" or data.get("error"), events
+
+
 def test_mcp_endpoint_needs_the_token(client):
     assert client.post("/mcp", json={}).status_code == 401
 
