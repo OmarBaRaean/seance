@@ -107,7 +107,7 @@ Execution constraints for every task:
     - Confirm `.dockerignore` does not exclude `programs/` or `tests/` (no change expected)
     - _Requirements: 8.4_
 
-- [-] 6. Final checkpoint: verify everything in CI
+- [x] 6. Final checkpoint: verify everything in CI
   - Commit, push the branch and open (or update) the pull request. Check that the GitHub Actions `engine` job passes: `pytest -q` with `HYPOTHESIS_PROFILE=ci` (all payroll example, property and differential tests) and the ghost check step. Read failures and shrunk counterexamples from the job log and the `ghost-sarif` artifact. Do not run tests or Docker locally. Fix the Translation on any disagreement and leave `payroll.cbl` unchanged. Ask the user if questions arise.
   - _Requirements: 8.4, 8.5_
 
