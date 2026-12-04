@@ -1,11 +1,11 @@
 {
   "mcpServers": {
     "seance-mcp": {
-      "url": "https://seance-engine.onrender.com/mcp",
+      "url": "https://seance-qnuq.onrender.com/mcp",
       "headers": {
         "Authorization": "Bearer ${SEANCE_TOKEN}"
       },
-      "disabled": true,
+      "disabled": false,
       "autoApprove": ["list_programs", "parse_pic", "run_cobol", "run_python", "run_diff"]
     }
   }
