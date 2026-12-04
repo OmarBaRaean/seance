@@ -48,66 +48,66 @@ Execution constraints for every task:
     - Static checks with `ast`: only standard-library imports, no `float` literals or `float(` calls, `run` is exposed (1.1, 1.4, 3.2)
     - _Requirements: 1.1, 1.3, 1.4, 2.2, 2.3, 2.4, 3.2, 4.4, 4.5, 5.2, 5.3, 7.3, 7.4, 7.5_
 
-- [-] 2. Checkpoint: verify the Translation in CI
+- [x] 2. Checkpoint: verify the Translation in CI
   - Commit, push the branch and open (or update) a pull request. Check that the GitHub Actions `engine` job passes, including `pytest -q` and the `python -m engine.diff_tester --all --examples 1000` ghost check, which now discovers `programs/payroll/payroll.py`. Do not run tests or Docker locally. If the job fails, fix the Translation, never the `.cbl`. Ask the user if questions arise.
 
 - [x] 3. Property-based tests in `tests/test_payroll_properties.py`
-  - [~] 3.1 Create the test module and write the EMP_ID passthrough property
+  - [x] 3.1 Create the test module and write the EMP_ID passthrough property
     - Build the record strategy once at module level: `record_strategy(parse_program(ROOT / "programs/payroll/payroll.cbl"))`, load `run` with `engine.diff_tester.load_translation`
     - Tag: `# Feature: payroll-translation, Property 1: EMP_ID passes through unchanged`
     - Assert `run(record)[0:6] == record[0:6]`
     - **Property 1: EMP_ID passes through unchanged**
     - **Validates: Requirements 2.1**
 
-  - [~] 3.2 Write the input record round-trip property
+  - [x] 3.2 Write the input record round-trip property
     - Decode with `engine.strategies.decode_record`, re-encode EMP_ID plus Gross × 100 zero-padded to 7 digits, compare with the original record
     - **Property 2: Input record round-trip**
     - **Validates: Requirements 2.2, 2.5**
 
-  - [~] 3.3 Write the tax monotonicity property
+  - [x] 3.3 Write the tax monotonicity property
     - Draw two records, order them by Gross, assert the parsed Tax columns (16–24) are ordered the same way
     - **Property 3: Tax is monotonic in Gross**
     - **Validates: Requirements 4.6**
 
-  - [~] 3.4 Write the tax rounding property
+  - [x] 3.4 Write the tax rounding property
     - Compute the exact Raw_Tax in the test from the band formulas, assert `Tax == raw_tax.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)` and `abs(Tax - raw_tax) <= Decimal("0.005")`
     - **Property 4: Tax is Raw_Tax rounded half away from zero, once, at the store**
     - **Validates: Requirements 5.1, 5.5**
 
-  - [~] 3.5 Write the conservation property
+  - [x] 3.5 Write the conservation property
     - Parse Gross, Tax and Net from the output line, assert `Tax + Net == Gross`
     - **Property 5: Conservation of Gross across Tax and Net**
     - **Validates: Requirements 6.1, 6.2, 6.3**
 
-  - [~] 3.6 Write the output line shape property
+  - [x] 3.6 Write the output line shape property
     - Assert length 33, no `\n`, spaces at indexes 6, 15 and 24, each 8-character amount matches `^\d{5}\.\d{2}$`
     - **Property 6: Output line shape and length**
     - **Validates: Requirements 1.2, 5.4, 7.1, 7.2**
 
-  - [~] 3.7 Write the output amount round-trip property
+  - [x] 3.7 Write the output amount round-trip property
     - Parse the three amounts with `Decimal`, re-format each as a `PIC 9(5).99` edited amount, rebuild the line, compare with the original
     - **Property 7: Output amount round-trip**
     - **Validates: Requirements 7.6**
 
 - [x] 4. Differential tests against the Ghost in `tests/test_payroll_ghost.py`
-  - [~] 4.1 Write the model-based equivalence test
+  - [x] 4.1 Write the model-based equivalence test
     - Tag: `# Feature: payroll-translation, Property 8: Model-based equivalence with the Ghost`
     - `v = interrogate(root / "programs/payroll/payroll.cbl", root / "programs/payroll/payroll.py", examples=1000)`; assert `v.error is None`, `v.resurrected` (with `v.summary()` as the message) and `v.inputs_tried == 1000`
     - **Property 8: Model-based equivalence with the Ghost**
     - **Validates: Requirements 8.1, 8.2**
 
-  - [~] 4.2 Write the planted banker's-rounding rejection test
+  - [x] 4.2 Write the planted banker's-rounding rejection test
     - `v = interrogate(root / "programs/payroll/payroll.cbl", root / "programs/planted/p2_bankers.py", examples=300)`; assert `v.error is None`, `not v.resurrected`, and Ghost Tax minus Python Tax (columns 16–24) equals `Decimal("0.01")`
     - _Requirements: 8.3_
 
 - [x] 5. Wire the payroll tests into GitHub Actions CI
-  - [~] 5.1 Update `.github/workflows/ci.yml` `engine` job
+  - [x] 5.1 Update `.github/workflows/ci.yml` `engine` job
     - Keep the existing `docker run --rm -e HYPOTHESIS_PROFILE=ci seance-engine:ci pytest -q` step (it collects the new `tests/test_payroll_*.py` files) and the `--all --examples 1000` ghost check (it discovers `payroll.py` beside `payroll.cbl`)
     - Rename the pytest step so it names the payroll translation tests; add no new local or Docker steps outside CI
     - Confirm `.dockerignore` does not exclude `programs/` or `tests/` (no change expected)
     - _Requirements: 8.4_
 
-- [~] 6. Final checkpoint: verify everything in CI
+- [-] 6. Final checkpoint: verify everything in CI
   - Commit, push the branch and open (or update) the pull request. Check that the GitHub Actions `engine` job passes: `pytest -q` with `HYPOTHESIS_PROFILE=ci` (all payroll example, property and differential tests) and the ghost check step. Read failures and shrunk counterexamples from the job log and the `ghost-sarif` artifact. Do not run tests or Docker locally. Fix the Translation on any disagreement and leave `payroll.cbl` unchanged. Ask the user if questions arise.
   - _Requirements: 8.4, 8.5_
 
