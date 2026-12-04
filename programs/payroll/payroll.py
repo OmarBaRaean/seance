@@ -55,7 +55,7 @@ def _edit(value):
 
 
 def _tax_bands(gross):
-    """Exact Raw_Tax from the IF/ELSE band cascade (no intermediate rounding)."""
+    """Exact Raw_Tax from the COBOL IF/ELSE cascade; no intermediate rounding."""
     if gross <= BAND_1_LIMIT:
         return gross * RATE_1
     if gross <= BAND_2_LIMIT:
@@ -64,15 +64,12 @@ def _tax_bands(gross):
 
 
 def run(record):
-    """Translate one 13-char input record into the 33-char output line."""
+    """Translate one input record into the 33-character output line."""
     emp_id = record[0:EMP_ID_WIDTH].ljust(EMP_ID_WIDTH)  # IN-EMP-ID PIC X(6)
-    # IN-GROSS PIC 9(5)V99: implied decimal point
-    gross = Decimal(int(record[EMP_ID_WIDTH:EMP_ID_WIDTH + GROSS_DIGITS])) / 100
-
+    gross = Decimal(int(record[EMP_ID_WIDTH:EMP_ID_WIDTH + GROSS_DIGITS])) / 100  # 9(5)V99
     raw_tax = _tax_bands(gross)
     tax = _store_unsigned(raw_tax, ROUND_HALF_UP)  # COMPUTE WS-TAX ROUNDED
-    net = _store_unsigned(gross - tax, ROUND_DOWN)  # COMPUTE WS-NET (truncates)
-
+    net = _store_unsigned(gross - tax, ROUND_DOWN)  # COMPUTE WS-NET
     return f"{emp_id} {_edit(gross)} {_edit(tax)} {_edit(net)}"
 
 
